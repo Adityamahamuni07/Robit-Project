@@ -1,0 +1,19 @@
+
+FROM python:3.9
+
+ENV INSTANA_SERVICE_NAME=payment
+
+WORKDIR /app
+
+COPY payment/requirements.txt ./requirements.txt
+
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY payment/*.py ./
+
+COPY payment/payment.ini ./
+
+EXPOSE 8080
+
+CMD ["uwsgi", "--ini", "payment.ini"]
+

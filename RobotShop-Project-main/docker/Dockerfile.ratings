@@ -1,0 +1,37 @@
+
+FROM php:7.4-apache
+
+RUN sed -i \
+    's|deb.debian.org/debian-security|archive.debian.org/debian-security|g; s|deb.debian.org/debian|archive.debian.org/debian|g' \
+    /etc/apt/sources.list && \
+    echo 'Acquire::Check-Valid-Until "false";' \
+    > /etc/apt/apt.conf.d/99no-check-valid-until && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+    unzip libzip-dev libcurl4-openssl-dev && \
+    docker-php-ext-install pdo_mysql opcache zip curl && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN echo "instana.enable_auto_profile=1" \
+    > /usr/local/etc/php/conf.d/zzz-instana-extras.ini
+
+RUN a2enmod rewrite status
+
+COPY ratings/status.conf /etc/apache2/mods-available/status.conf
+
+WORKDIR /var/www/html
+
+COPY ratings/html/ /var/www/html/
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+RUN composer install --no-interaction --prefer-dist --no-progress
+
+RUN rm -rf /var/www/var/* && \
+    chown -R www-data:www-data /var/www && \
+    chmod -R 755 /var/www
+
+EXPOSE 80
+
+CMD ["apache2-foreground"]
+

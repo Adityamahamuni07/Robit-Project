@@ -1,0 +1,29 @@
+
+FROM maven:3.9-eclipse-temurin-8 AS builder
+
+WORKDIR /opt/shipping
+
+COPY shipping/pom.xml .
+
+RUN mvn dependency:go-offline
+
+COPY shipping/src/ ./src/
+
+RUN mvn clean package -DskipTests
+
+FROM eclipse-temurin:8-jre
+
+WORKDIR /opt/shipping
+
+ENV CART_ENDPOINT=cart:8080
+
+ENV DB_HOST=mysql
+
+COPY --from=builder \
+    /opt/shipping/target/shipping-1.0.jar \
+    shipping.jar
+
+EXPOSE 8080
+
+CMD ["java", "-Xmn256m", "-Xmx768m", "-jar", "shipping.jar"]
+
