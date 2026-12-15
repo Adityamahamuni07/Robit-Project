@@ -7,6 +7,13 @@ pipeline {
         skipDefaultCheckout(true)
     }
 
+    parameters {
+        choice(
+            name: 'ACTION',
+            choices: ['DEPLOY_WEB_SERVICE'],
+            description: 'Choose the Jenkins pipeline action'
+        )
+    }
     environment {
         IMAGE_TAG = "${BUILD_NUMBER}"
     }
@@ -20,7 +27,40 @@ pipeline {
             }
         }
 
+        stage('Deploy Web NodePort Service') {
+            when {
+                expression {
+                    params.ACTION == 'DEPLOY_WEB_SERVICE'
+                }
+            }
+            steps {
+                dir('RobotShop-Project-main') {
+                    withEnv(['KUBECONFIG=/var/lib/jenkins/.kube/config']) {
+                        sh '''
+                            set -e
+
+                            echo "Deploying only the RobotShop web Service..."
+
+                            kubectl apply \
+                              -f K8s-manifests-production/web/web-service.yaml
+
+                            echo "Verifying web Service..."
+
+                            kubectl get svc web -n robotshop -o wide
+                            kubectl get endpoints web -n robotshop
+
+                            echo "Web NodePort Service deployment completed."
+                        '''
+                    }
+                }
+            }
+        }
         stage('Build Docker Images') {
+            when {
+                expression {
+                    params.ACTION == 'BUILD_AND_PUSH'
+                }
+            }
             steps {
                 dir('RobotShop-Project-main') {
                     withCredentials([
@@ -74,6 +114,11 @@ pipeline {
         }
 
         stage('Verify Docker Images') {
+            when {
+                expression {
+                    params.ACTION == 'BUILD_AND_PUSH'
+                }
+            }
             steps {
                 dir('RobotShop-Project-main') {
                     withCredentials([
@@ -101,6 +146,11 @@ pipeline {
         }
 
         stage('Docker Hub Login and Push') {
+            when {
+                expression {
+                    params.ACTION == 'BUILD_AND_PUSH'
+                }
+            }
             steps {
                 withCredentials([
                     usernamePassword(
@@ -134,7 +184,7 @@ pipeline {
 
     post {
         success {
-            echo 'SUCCESS: RobotShop Docker images built and pushed!'
+            echo 'SUCCESS: RobotShop pipeline action completed!'
         }
 
         failure {
