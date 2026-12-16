@@ -330,17 +330,15 @@ pipeline {
                     sh '''
                         set -e
 
-                        echo "Building only RobotShop web image..."
+                        echo "Building RobotShop web image..."
 
                         docker build \
-                          -t aditya9023/robotshop-web:v2 \
+                          -t aditya9023/robotshop-web:$IMAGE_TAG \
                           -f web/Dockerfile \
                           web
 
                         docker image inspect \
-                          aditya9023/robotshop-web:v2 > /dev/null
-
-                        echo "Web image built and verified."
+                          aditya9023/robotshop-web:$IMAGE_TAG > /dev/null
                     '''
                 }
             }
@@ -368,66 +366,46 @@ pipeline {
                             exit 1
                         fi
 
-                        echo "Logging in to Docker Hub..."
-
                         printf '%s' "$DOCKERHUB_TOKEN" |
-                          docker login \
-                            -u "$DOCKERHUB_USER" \
-                            --password-stdin
+                          docker login -u "$DOCKERHUB_USER" --password-stdin
 
-                        docker push aditya9023/robotshop-web:v2
-
+                        docker push aditya9023/robotshop-web:$IMAGE_TAG
                         docker logout
-
-                        echo "Web image pushed successfully."
                     '''
                 }
             }
         }
 
-        stage('Deploy RobotShop Web v2') {
+        stage('Deploy RobotShop Web') {
             when {
                 expression {
                     params.ACTION == 'BUILD_AND_DEPLOY_WEB'
                 }
             }
             steps {
-                dir('RobotShop-Project-main') {
-                    withEnv(['KUBECONFIG=/var/lib/jenkins/.kube/config']) {
-                        sh '''
-                            set -e
+                withEnv(['KUBECONFIG=/var/lib/jenkins/.kube/config']) {
+                    sh '''
+                        set -e
 
-                            echo "Deploying only RobotShop web..."
+                        kubectl set image deployment/web \
+                          web="aditya9023/robotshop-web:$IMAGE_TAG" \
+                          -n robotshop
 
-                            kubectl apply \
-                              -f K8s-manifests-production/web/web-deployment.yaml
+                        kubectl rollout status deployment/web \
+                          -n robotshop --timeout=180s
 
-                            kubectl rollout status \
-                              deployment/web \
-                              -n robotshop \
-                              --timeout=180s
+                        kubectl get deployment web -n robotshop
+                        kubectl get pods -n robotshop -l app=web
 
-                            echo "Checking web Deployment..."
-                            kubectl get deployment web -n robotshop
-                            kubectl get pods -n robotshop -l app=web
-
-                            echo "Testing frontend routes..."
-
-                            for path in / /cart /login; do
-    echo "Testing $path"
-    curl -f --connect-timeout 5 --max-time 15 --retry 3 --retry-connrefused \
-    "http://localhost:30080$path" -o /dev/null
-done
-
-
-
-                            echo "RobotShop web deployment completed."
-                        '''
-                    }
+                        for path in / /cart /login; do
+                            curl -f --connect-timeout 5 --max-time 15 \
+                              --retry 3 --retry-connrefused \
+                              "http://localhost:30080$path" -o /dev/null
+                        done
+                    '''
                 }
             }
         }
-
 
     }
     post {
