@@ -10,7 +10,10 @@ pipeline {
     parameters {
         choice(
             name: 'ACTION',
-            choices: ['DEPLOY_WEB_SERVICE'],
+            choices: [
+                'DEPLOY_WEB_SERVICE',
+                'BUILD_AND_DEPLOY_WEB'
+               ],
             description: 'Choose the Jenkins pipeline action'
         )
     }
@@ -180,8 +183,114 @@ pipeline {
                 }
             }
         }
-    }
 
+        stage('Build RobotShop Web Image') {
+            when {
+                expression {
+                    params.ACTION == 'BUILD_AND_DEPLOY_WEB'
+                }
+            }
+            steps {
+                dir('RobotShop-Project-main') {
+                    sh '''
+                        set -e
+
+                        echo "Building only RobotShop web image..."
+
+                        docker build \
+                          -t aditya9023/robotshop-web:v2 \
+                          -f web/Dockerfile \
+                          web
+
+                        docker image inspect \
+                          aditya9023/robotshop-web:v2 > /dev/null
+
+                        echo "Web image built and verified."
+                    '''
+                }
+            }
+        }
+
+        stage('Push RobotShop Web Image') {
+            when {
+                expression {
+                    params.ACTION == 'BUILD_AND_DEPLOY_WEB'
+                }
+            }
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-creds',
+                        usernameVariable: 'DOCKERHUB_USER',
+                        passwordVariable: 'DOCKERHUB_TOKEN'
+                    )
+                ]) {
+                    sh '''
+                        set -e
+
+                        if [ "$DOCKERHUB_USER" != "aditya9023" ]; then
+                            echo "ERROR: Docker Hub username does not match image owner."
+                            exit 1
+                        fi
+
+                        echo "Logging in to Docker Hub..."
+
+                        printf '%s' "$DOCKERHUB_TOKEN" |
+                          docker login \
+                            -u "$DOCKERHUB_USER" \
+                            --password-stdin
+
+                        docker push aditya9023/robotshop-web:v2
+
+                        docker logout
+
+                        echo "Web image pushed successfully."
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy RobotShop Web v2') {
+            when {
+                expression {
+                    params.ACTION == 'BUILD_AND_DEPLOY_WEB'
+                }
+            }
+            steps {
+                dir('RobotShop-Project-main') {
+                    withEnv(['KUBECONFIG=/var/lib/jenkins/.kube/config']) {
+                        sh '''
+                            set -e
+
+                            echo "Deploying only RobotShop web..."
+
+                            kubectl apply \
+                              -f K8s-manifests-production/web/web-deployment.yaml
+
+                            kubectl rollout status \
+                              deployment/web \
+                              -n robotshop \
+                              --timeout=180s
+
+                            echo "Checking web Deployment..."
+                            kubectl get deployment web -n robotshop
+                            kubectl get pods -n robotshop -l app=web
+
+                            echo "Testing frontend routes..."
+
+                            curl -f http://localhost:30080/
+                            curl -f http://localhost:30080/cart
+                            curl -f http://localhost:30080/login
+
+                            echo "RobotShop web deployment completed."
+                        '''
+                    }
+                }
+            }
+        }
+
+
+    }
     post {
         success {
             echo 'SUCCESS: RobotShop pipeline action completed!'

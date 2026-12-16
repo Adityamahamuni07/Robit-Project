@@ -13,11 +13,12 @@ server {
     #error_log /dev/stdout debug;
     #rewrite_log on;
 
-    location / {
-        root   /usr/share/nginx/html;
-        index  index.html index.htm;
-        ssi    on;
-    }
+     location / {
+    root   /usr/share/nginx/html;
+    index  index.html index.htm;
+    ssi    on;
+    try_files $uri $uri/ /index.html;
+}
 
     location /images/ {
         expires 5s;
