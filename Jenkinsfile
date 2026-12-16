@@ -12,6 +12,7 @@ pipeline {
             name: 'ACTION',
             choices: [
                 'DEPLOY_WEB_SERVICE',
+                'DEPLOY_PAYMENT',
                 'BUILD_AND_DEPLOY_WEB'
                ],
             description: 'Choose the Jenkins pipeline action'
@@ -27,6 +28,39 @@ pipeline {
             steps {
                 checkout scm
                 echo 'GitHub checkout successful'
+            }
+        }
+
+        stage('Deploy Payment Service') {
+            when {
+                expression {
+                    params.ACTION == 'DEPLOY_PAYMENT'
+                }
+            }
+            steps {
+                dir('RobotShop-Project-main') {
+                    withEnv(['KUBECONFIG=/var/lib/jenkins/.kube/config']) {
+                        sh '''
+                            set -e
+
+                            echo "Deploying only RobotShop payment..."
+
+                            kubectl apply \
+                              -f K8s-manifests-production/payment/payment-deployment.yaml
+
+                            kubectl rollout status \
+                              deployment/payment \
+                              -n robotshop \
+                              --timeout=180s
+
+                            echo "Checking payment Deployment..."
+                            kubectl get deployment payment -n robotshop
+                            kubectl get pods -n robotshop -l app=payment
+
+                            echo "Payment deployment completed."
+                        '''
+                    }
+                }
             }
         }
 
