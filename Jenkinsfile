@@ -13,7 +13,8 @@ pipeline {
             choices: [
                 'DEPLOY_WEB_SERVICE',
                 'DEPLOY_PAYMENT',
-                'BUILD_AND_DEPLOY_WEB'
+                'BUILD_AND_DEPLOY_WEB',
+                 'BUILD_AND_DEPLOY_USER'
                ],
             description: 'Choose the Jenkins pipeline action'
         )
@@ -92,6 +93,106 @@ pipeline {
                 }
             }
         }
+         stage('Build RobotShop User Image') {
+            when {
+                expression {
+                    params.ACTION == 'BUILD_AND_DEPLOY_USER'
+                }
+            }
+            steps {
+                dir('RobotShop-Project-main') {
+                    withCredentials([
+                        usernamePassword(
+                            credentialsId: 'dockerhub-creds',
+                            usernameVariable: 'DOCKERHUB_USER',
+                            passwordVariable: 'DOCKERHUB_TOKEN'
+                        )
+                    ]) {
+                        sh '''
+                            set -e
+
+                            docker build \
+                              -f docker/Dockerfile.node \
+                              --build-arg APP_DIR=user \
+                              -t "$DOCKERHUB_USER/robotshop-user:$IMAGE_TAG" .
+
+                            docker image inspect \
+                              "$DOCKERHUB_USER/robotshop-user:$IMAGE_TAG" \
+                              > /dev/null
+                        '''
+                    }
+                }
+            }
+        }
+
+
+        stage('Push RobotShop User Image') {
+            when {
+                expression {
+                    params.ACTION == 'BUILD_AND_DEPLOY_USER'
+                }
+            }
+            steps {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-creds',
+                        usernameVariable: 'DOCKERHUB_USER',
+                        passwordVariable: 'DOCKERHUB_TOKEN'
+                    )
+                ]) {
+                    sh '''
+                        set -e
+
+                        echo "Logging in to Docker Hub..."
+
+                        printf '%s' "$DOCKERHUB_TOKEN" |
+                          docker login \
+                            -u "$DOCKERHUB_USER" \
+                            --password-stdin
+
+                        docker push \
+                          "$DOCKERHUB_USER/robotshop-user:$IMAGE_TAG"
+
+                        docker logout
+
+                        echo "User image pushed successfully."
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy RobotShop User') {
+            when {
+                expression {
+                    params.ACTION == 'BUILD_AND_DEPLOY_USER'
+                }
+            }
+            steps {
+                dir('RobotShop-Project-main') {
+                    withEnv(['KUBECONFIG=/var/lib/jenkins/.kube/config']) {
+                        sh '''
+                            set -e
+
+                            echo "Deploying RobotShop User service..."
+
+                            kubectl set image deployment/user \
+                              user="aditya9023/robotshop-user:$IMAGE_TAG" \
+                              -n robotshop
+
+                            kubectl rollout status deployment/user \
+                              -n robotshop \
+                              --timeout=180s
+
+                            kubectl get deployment user -n robotshop
+                            kubectl get pods -n robotshop -l app=user
+
+                            echo "RobotShop User deployment completed."
+                        '''
+                    }
+                }
+            }
+        }
+
         stage('Build Docker Images') {
             when {
                 expression {
@@ -317,8 +418,8 @@ pipeline {
     curl -f --connect-timeout 5 --max-time 15 --retry 3 --retry-connrefused \
     "http://localhost:30080$path" -o /dev/null
 done
-                            
-                           
+
+
 
                             echo "RobotShop web deployment completed."
                         '''

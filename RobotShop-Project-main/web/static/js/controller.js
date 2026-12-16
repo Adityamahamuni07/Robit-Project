@@ -4,7 +4,7 @@
     var robotshop = angular.module('robotshop', ['ngRoute'])
 
     // Share user between controllers
-    robotshop.factory('currentUser', function() {
+    robotshop.factory('currentUser', function($http) {
         var data = {
             uniqueid: '',
             user: {},
@@ -13,31 +13,79 @@
             }
         };
 
+        // Restore an existing login session before controllers start.
+        data.ready = $http({
+            url: '/api/user/session',
+            method: 'GET'
+        }).then((res) => {
+            data.user = res.data.user;
+            data.uniqueid = res.data.user.name;
+        }).catch((e) => {
+            // 401 means the visitor is not logged in.
+            data.user = {};
+            data.uniqueid = '';
+        });
+
         return data;
     });
 
     robotshop.config(['$routeProvider', '$locationProvider', ($routeProvider, $locationProvider) => {
         $routeProvider.when('/', {
             templateUrl: 'splash.html',
-            controller: 'shopform'
+            controller: 'shopform',
+            resolve: {
+                sessionReady: ['currentUser', function(currentUser) {
+                    return currentUser.ready;
+                }]
+            }
         }).when('/search/:text', {
             templateUrl: 'search.html',
-            controller: 'searchform'
+            controller: 'searchform',
+            resolve: {
+                sessionReady: ['currentUser', function(currentUser) {
+                    return currentUser.ready;
+                }]
+            }
         }).when('/product/:sku', {
             templateUrl: 'product.html',
-            controller: 'productform'
+            controller: 'productform',
+            resolve: {
+                sessionReady: ['currentUser', function(currentUser) {
+                    return currentUser.ready;
+                }]
+            }
         }).when('/login', {
             templateUrl: 'login.html',
-            controller: 'loginform'
+            controller: 'loginform',
+            resolve: {
+                sessionReady: ['currentUser', function(currentUser) {
+                    return currentUser.ready;
+                }]
+            }
         }).when('/cart', {
             templateUrl: 'cart.html',
-            controller: 'cartform'
+            controller: 'cartform',
+            resolve: {
+                sessionReady: ['currentUser', function(currentUser) {
+                    return currentUser.ready;
+                }]
+            }
         }).when('/shipping', {
             templateUrl: 'shipping.html',
-            controller: 'shipform'
+            controller: 'shipform',
+            resolve: {
+                sessionReady: ['currentUser', function(currentUser) {
+                    return currentUser.ready;
+                }]
+            }
         }).when('/payment', {
             templateUrl: 'payment.html',
-            controller: 'paymentform'
+            controller: 'paymentform',
+            resolve: {
+                sessionReady: ['currentUser', function(currentUser) {
+                    return currentUser.ready;
+                }]
+            }
         }).otherwise({
             redirectTo: '/'
         });

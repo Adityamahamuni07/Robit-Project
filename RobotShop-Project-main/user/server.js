@@ -10,6 +10,7 @@ instana({
 const mongoClient = require('mongodb').MongoClient;
 const mongoObjectID = require('mongodb').ObjectID;
 const redis = require('redis');
+const crypto = require('crypto');
 const bodyParser = require('body-parser');
 const express = require('express');
 const pino = require('pino');
@@ -20,6 +21,10 @@ var db;
 var usersCollection;
 var ordersCollection;
 var mongoConnected = false;
+
+// Login session configuration
+const SESSION_TTL_SECONDS = 24 * 60 * 60;
+const SESSION_COOKIE_NAME = 'robotshop_session';
 
 const logger = pino({
     level: 'info',
@@ -116,18 +121,22 @@ app.get('/users', (req, res) => {
 });
 
 app.post('/login', (req, res) => {
-    req.log.info('login', req.body);
     if(req.body.name === undefined || req.body.password === undefined) {
-        req.log.warn('credentails not complete');
-        res.status(400).send('name or passowrd not supplied');
+        req.log.warn('credentials not complete');
+        return res.status(400).send('name or password not supplied');
     } else if(mongoConnected) {
         usersCollection.findOne({
             name: req.body.name,
         }).then((user) => {
-            req.log.info('user', user);
             if(user) {
                 if(user.password == req.body.password) {
-                    res.json(user);
+                    createSession(user, res, (err, sessionUser) => {
+                        if(err) {
+                            req.log.error('session creation failed', err);
+                            return res.status(500).send('could not create login session');
+                        }
+                        return res.json(sessionUser);
+                    });
                 } else {
                     res.status(404).send('incorrect password');
                 }
@@ -135,8 +144,8 @@ app.post('/login', (req, res) => {
                 res.status(404).send('name not found');
             }
         }).catch((e) => {
-            req.log.error('ERROR', e);
-            res.status(500).send(e);
+            req.log.error('login error', e);
+            res.status(500).send('login failed');
         });
     } else {
         req.log.error('database not available');
@@ -146,38 +155,47 @@ app.post('/login', (req, res) => {
 
 // TODO - validate email address format
 app.post('/register', (req, res) => {
-    req.log.info('register', req.body);
-    if(req.body.name === undefined || req.body.password === undefined || req.body.email === undefined) {
-        req.log.warn('insufficient data');
-        res.status(400).send('insufficient data');
-    } else if(mongoConnected) {
-        // check if name already exists
-        usersCollection.findOne({name: req.body.name}).then((user) => {
-            if(user) {
-                req.log.warn('user already exists');
-                res.status(400).send('name already exists');
-            } else {
-                // create new user
-                usersCollection.insertOne({
-                    name: req.body.name,
-                    password: req.body.password,
-                    email: req.body.email
-                }).then((r) => {
-                    req.log.info('inserted', r.result);
-                    res.send('OK');
-                }).catch((e) => {
-                    req.log.error('ERROR', e);
-                    res.status(500).send(e);
-                });
-            }
-        }).catch((e) => {
-            req.log.error('ERROR', e);
-            res.status(500).send(e);
-        });
-    } else {
-        req.log.error('database not available');
-        res.status(500).send('database not available');
+    if(req.body.name === undefined ||
+       req.body.password === undefined ||
+       req.body.email === undefined) {
+        req.log.warn('insufficient registration data');
+        return res.status(400).send('insufficient data');
     }
+
+    if(!mongoConnected) {
+        req.log.error('database not available');
+        return res.status(500).send('database not available');
+    }
+
+    usersCollection.findOne({name: req.body.name}).then((user) => {
+        if(user) {
+            req.log.warn('user already exists');
+            return res.status(400).send('name already exists');
+        }
+
+        const newUser = {
+            name: req.body.name,
+            password: req.body.password,
+            email: req.body.email
+        };
+
+        usersCollection.insertOne(newUser).then(() => {
+            createSession(newUser, res, (err, sessionUser) => {
+                if(err) {
+                    req.log.error('registration session creation failed', err);
+                    return res.status(500).send('account created but login session failed');
+                }
+
+                return res.json(sessionUser);
+            });
+        }).catch((e) => {
+            req.log.error('registration insert failed', e);
+            return res.status(500).send('registration failed');
+        });
+    }).catch((e) => {
+        req.log.error('registration lookup failed', e);
+        return res.status(500).send('registration failed');
+    });
 });
 
 app.post('/order/:id', (req, res) => {
@@ -264,6 +282,131 @@ redisClient.on('error', (e) => {
 });
 redisClient.on('ready', (r) => {
     logger.info('Redis READY', r);
+});
+
+// Generate a Redis key from the session token.
+// Only the hash is stored as the Redis key.
+function sessionKey(token) {
+    return 'robotshop-session:' +
+        crypto.createHash('sha256').update(token).digest('hex');
+}
+
+// Create a new login session.
+function createSession(user, res, callback) {
+    const token = crypto.randomBytes(32).toString('hex');
+
+    const sessionUser = {
+        name: user.name,
+        email: user.email
+    };
+
+    redisClient.setex(
+        sessionKey(token),
+        SESSION_TTL_SECONDS,
+        JSON.stringify(sessionUser),
+        (err) => {
+            if (err) {
+                return callback(err);
+            }
+
+            res.setHeader('Set-Cookie',
+                SESSION_COOKIE_NAME + '=' + encodeURIComponent(token) +
+                '; HttpOnly; SameSite=Lax; Path=/; Max-Age=' +
+                SESSION_TTL_SECONDS
+            );
+
+            callback(null, sessionUser);
+        }
+    );
+}
+
+// Read the login session from the browser cookie.
+function getSession(req, callback) {
+    const cookies = (req.headers.cookie || '').split(';');
+    let token = null;
+
+    cookies.forEach((cookie) => {
+        const parts = cookie.trim().split('=');
+        if (parts.shift() === SESSION_COOKIE_NAME) {
+            token = decodeURIComponent(parts.join('='));
+        }
+    });
+
+    if (!token || !/^[a-f0-9]{64}$/.test(token)) {
+        return callback(null, null);
+    }
+
+    redisClient.get(sessionKey(token), (err, value) => {
+        if (err) {
+            return callback(err);
+        }
+
+        if (!value) {
+            return callback(null, null);
+        }
+
+        try {
+            callback(null, JSON.parse(value));
+        } catch (e) {
+            callback(e);
+        }
+    });
+}
+
+// Delete the login session and expire the browser cookie.
+function destroySession(req, res, callback) {
+    const cookies = (req.headers.cookie || '').split(';');
+    let token = null;
+
+    cookies.forEach((cookie) => {
+        const parts = cookie.trim().split('=');
+        if (parts.shift() === SESSION_COOKIE_NAME) {
+            token = decodeURIComponent(parts.join('='));
+        }
+    });
+
+    const finish = (err) => {
+        res.setHeader('Set-Cookie',
+            SESSION_COOKIE_NAME +
+            '=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0'
+        );
+        callback(err);
+    };
+
+    if (!token || !/^[a-f0-9]{64}$/.test(token)) {
+        return finish(null);
+    }
+
+    redisClient.del(sessionKey(token), finish);
+};
+
+
+// Restore the logged-in user from the browser session cookie.
+app.get('/session', (req, res) => {
+    getSession(req, (err, sessionUser) => {
+        if(err) {
+            req.log.error('session lookup failed', err);
+            return res.status(500).send('could not verify session');
+        }
+
+        if(!sessionUser) {
+            return res.status(401).send('not logged in');
+        }
+
+        return res.json({ user: sessionUser });
+    });
+});
+
+// Logout and destroy the Redis session.
+app.post('/logout', (req, res) => {
+    destroySession(req, res, (err) => {
+        if(err) {
+            req.log.error('session deletion failed', err);
+            return res.status(500).send('could not log out');
+        }
+
+        return res.json({ message: 'Logged out' });
+    });
 });
 
 // set up Mongo
