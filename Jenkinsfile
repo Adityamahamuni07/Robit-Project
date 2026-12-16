@@ -278,9 +278,13 @@ pipeline {
 
                             echo "Testing frontend routes..."
 
-                            curl -f http://localhost:30080/
-                            curl -f http://localhost:30080/cart
-                            curl -f http://localhost:30080/login
+                            for path in / /cart /login; do
+    echo "Testing $path"
+    curl -f --connect-timeout 5 --max-time 15 --retry 3 --retry-connrefused \
+    "http://localhost:30080$path" -o /dev/null
+done
+                            
+                           
 
                             echo "RobotShop web deployment completed."
                         '''
