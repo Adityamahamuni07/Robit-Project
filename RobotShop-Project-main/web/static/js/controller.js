@@ -176,23 +176,45 @@
         // init
         console.log('shopform starting...');
         getCategories();
-        if(!currentUser.uniqueid) {
-            console.log('generating uniqueid');
-            getUniqueid().then((id) => {
-                $scope.data.uniqueid = id;
-                currentUser.uniqueid = id;
-                // update metadata
-                if(typeof ineum !== 'undefined') {
-                    ineum('user', id);
+
+        // Wait until session restoration completes
+        currentUser.ready.then(function() {
+
+            if (currentUser.uniqueid) {
+                console.log('Existing login session restored');
+
+                $scope.data.uniqueid = currentUser.uniqueid;
+
+                if (typeof ineum !== 'undefined') {
+                    ineum('user', currentUser.uniqueid,
+                        currentUser.user.name, currentUser.user.email);
                     ineum('meta', 'environment', 'production');
                     ineum('meta', 'variant', 'normal price');
                 }
 
-            }).catch((e) => {
-                console.log('ERROR', e);
-            });
-        }
-        
+            } else {
+                console.log('No login session, generating anonymous uniqueid');
+
+                getUniqueid().then((id) => {
+                    $scope.$applyAsync(function() {
+                        $scope.data.uniqueid = id;
+                        currentUser.uniqueid = id;
+
+                        if (typeof ineum !== 'undefined') {
+                            ineum('user', id);
+                            ineum('meta', 'environment', 'production');
+                            ineum('meta', 'variant', 'normal price');
+                        }
+                    });
+                }).catch((e) => {
+                    console.log('ERROR', e);
+                });
+            }
+
+        }).catch((e) => {
+            console.log('Session restoration error:', e);
+        });
+
         // watch for login
         $scope.$watch(() => { return currentUser.uniqueid; }, (newVal, oldVal) => {
             if(newVal !== oldVal) {
