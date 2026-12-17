@@ -125,6 +125,7 @@
             }).then(() => {
                 currentUser.user = {};
                 currentUser.uniqueid = '';
+                $scope.$broadcast('userLoggedOut');
                 $location.path('/login');
             }).catch((e) => {
                 console.log('Logout failed:', e);
@@ -557,6 +558,14 @@
         $scope.data.message = '';
         $scope.data.user = {};
         $scope.data.showRegister = false;
+
+        // Clear old account details immediately after logout.
+        $scope.$on('userLoggedOut', function() {
+            $scope.data.user = {};
+            $scope.data.orderHistory = [];
+            $scope.data.message = '';
+            $scope.data.showRegister = false;
+        });
 
         $scope.login = function() {
             $scope.data.message = '';
