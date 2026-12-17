@@ -532,10 +532,16 @@
 
     robotshop.controller('loginform', function($scope, $http, $location, currentUser) {
         $scope.data = {};
-        $scope.data.name = '';
-        $scope.data.email = '';
-        $scope.data.password = '';
-        $scope.data.password2 = '';
+        $scope.data.login = {
+            name: '',
+            password: ''
+        };
+        $scope.data.register = {
+            name: '',
+            email: '',
+            password: '',
+            password2: ''
+        };
         $scope.data.message = '';
         $scope.data.user = {};
 
@@ -545,14 +551,14 @@
                 url: '/api/user/login',
                 method: 'POST',
                 data: {
-                    name: $scope.data.name,
-                    password: $scope.data.password
+                    name: $scope.data.login.name,
+                    password: $scope.data.login.password
                 }
             }).then((res) => {
                 var oldId = currentUser.uniqueid;
                 $scope.data.user = res.data;
                 $scope.data.user.password = '';
-                $scope.data.password = $scope.data.password2 = '';
+                $scope.data.login.password = '';
                 currentUser.user = $scope.data.user;
                 currentUser.uniqueid = $scope.data.user.name;
                 // login OK move cart across
@@ -566,24 +572,25 @@
                     console.log('ERROR', e);
                 });
                 loadHistory(currentUser.user.name);
+                $location.path('/');
             }).catch((e) => {
                 console.log('ERROR', e);
                 $scope.data.message = 'ERROR ' + e.data;
-                $scope.data.password = '';
+                $scope.data.login.password = '';
             });
         };
 
         $scope.register = function() {
             $scope.data.message = '';
-            $scope.data.name = $scope.data.name.trim();
-            $scope.data.email = $scope.data.email.trim();
-            $scope.data.password = $scope.data.password.trim();
-            $scope.data.password2 = $scope.data.password2.trim();
+            $scope.data.register.name = $scope.data.register.name.trim();
+            $scope.data.register.email = $scope.data.register.email.trim();
+            $scope.data.register.password = $scope.data.register.password.trim();
+            $scope.data.register.password2 = $scope.data.register.password2.trim();
             // all fields complete
-            if($scope.data.name && $scope.data.email && $scope.data.password && $scope.data.password2) {
-                if($scope.data.password !== $scope.data.password2) {
+            if($scope.data.register.name && $scope.data.register.email && $scope.data.register.password && $scope.data.register.password2) {
+                if($scope.data.register.password !== $scope.data.register.password2) {
                     $scope.data.message = 'Passwords do not match';
-                    $scope.data.password = $scope.data.password2 = '';
+                    $scope.data.register.password = $scope.data.register.password2 = '';
                     return;
                 }
             }
@@ -591,22 +598,23 @@
                 url: '/api/user/register',
                 method: 'POST',
                 data: {
-                    name: $scope.data.name,
-                    email: $scope.data.email,
-                    password: $scope.data.password
+                    name: $scope.data.register.name,
+                    email: $scope.data.register.email,
+                    password: $scope.data.register.password
                 }
             }).then((res) => {
                 $scope.data.user = {
-                    name: $scope.data.name,
-                    email: $scope.data.email
+                    name: $scope.data.register.name,
+                    email: $scope.data.register.email
                 };
-                $scope.data.password = $scope.data.password2 = '';
+                $scope.data.register.password = $scope.data.register.password2 = '';
                 currentUser.user = $scope.data.user;
                 currentUser.uniqueid = $scope.data.user.name;
+                $location.path('/');
             }).catch((e) => {
                 console.log('ERROR', e);
                 $scope.data.message = 'ERROR ' + e.data;
-                $scope.data.password = $scope.data.password2 = '';
+                $scope.data.register.password = $scope.data.register.password2 = '';
             });
         };
 
