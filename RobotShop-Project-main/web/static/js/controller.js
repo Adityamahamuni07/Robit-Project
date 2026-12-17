@@ -31,13 +31,7 @@
 
     robotshop.config(['$routeProvider', '$locationProvider', ($routeProvider, $locationProvider) => {
         $routeProvider.when('/', {
-            templateUrl: 'splash.html',
-            controller: 'shopform',
-            resolve: {
-                sessionReady: ['currentUser', function(currentUser) {
-                    return currentUser.ready;
-                }]
-            }
+            redirectTo: '/login'
         }).when('/search/:text', {
             templateUrl: 'search.html',
             controller: 'searchform',
@@ -112,7 +106,7 @@
         });
     });
 
-    robotshop.controller('shopform', function($scope, $http, $location, $timeout, currentUser) {
+    robotshop.controller('shopform', function($scope, $http, $location, currentUser) {
         $scope.data = {};
 
         $scope.data.uniqueid = 'foo';
@@ -176,16 +170,6 @@
         // init
         console.log('shopform starting...');
         getCategories();
-
-        // Show welcome page for 2 seconds, then open Login/Register.
-        var welcomeTimer = $timeout(function() {
-            $location.path('/login');
-        }, 2000);
-
-        // Cancel redirect if user leaves the home page early.
-        $scope.$on('$destroy', function() {
-            $timeout.cancel(welcomeTimer);
-        });
 
         // Wait until session restoration completes
         currentUser.ready.then(function() {
