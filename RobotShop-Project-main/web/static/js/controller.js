@@ -113,6 +113,24 @@
         $scope.data.categories = [];
         $scope.data.products = {};
         $scope.data.searchText = '';
+
+        // Share login state with the sidebar.
+        $scope.currentUser = currentUser;
+
+        // Logout and destroy the server-side session.
+        $scope.logout = function() {
+            $http({
+                url: '/api/user/logout',
+                method: 'POST'
+            }).then(() => {
+                currentUser.user = {};
+                currentUser.uniqueid = '';
+                $location.path('/login');
+            }).catch((e) => {
+                console.log('Logout failed:', e);
+            });
+        };
+
         // empty cart
         $scope.data.cart = {
             total: 0
@@ -538,9 +556,16 @@
         };
         $scope.data.message = '';
         $scope.data.user = {};
+        $scope.data.showRegister = false;
 
         $scope.login = function() {
             $scope.data.message = '';
+
+            if (!$scope.data.login.name.trim() || !$scope.data.login.password) {
+                $scope.data.message = 'Please enter both name and password';
+                return;
+            }
+
             $http({
                 url: '/api/user/login',
                 method: 'POST',
@@ -566,7 +591,7 @@
                     console.log('ERROR', e);
                 });
                 loadHistory(currentUser.user.name);
-                $location.path('/');
+                // Stay on login page to show the logged-in account details.
             }).catch((e) => {
                 console.log('ERROR', e);
                 $scope.data.message = 'ERROR ' + e.data;
@@ -576,18 +601,25 @@
 
         $scope.register = function() {
             $scope.data.message = '';
+
             $scope.data.register.name = $scope.data.register.name.trim();
             $scope.data.register.email = $scope.data.register.email.trim();
-            $scope.data.register.password = $scope.data.register.password.trim();
-            $scope.data.register.password2 = $scope.data.register.password2.trim();
-            // all fields complete
-            if($scope.data.register.name && $scope.data.register.email && $scope.data.register.password && $scope.data.register.password2) {
-                if($scope.data.register.password !== $scope.data.register.password2) {
-                    $scope.data.message = 'Passwords do not match';
-                    $scope.data.register.password = $scope.data.register.password2 = '';
-                    return;
-                }
+
+            if (!$scope.data.register.name ||
+                !$scope.data.register.email ||
+                !$scope.data.register.password ||
+                !$scope.data.register.password2) {
+                $scope.data.message = 'Please fill all registration fields';
+                return;
             }
+
+            if ($scope.data.register.password !== $scope.data.register.password2) {
+                $scope.data.message = 'Passwords do not match';
+                $scope.data.register.password = '';
+                $scope.data.register.password2 = '';
+                return;
+            }
+
             $http({
                 url: '/api/user/register',
                 method: 'POST',
@@ -604,7 +636,7 @@
                 $scope.data.register.password = $scope.data.register.password2 = '';
                 currentUser.user = $scope.data.user;
                 currentUser.uniqueid = $scope.data.user.name;
-                $location.path('/');
+                // Stay on login page to show the logged-in account details.
             }).catch((e) => {
                 console.log('ERROR', e);
                 $scope.data.message = 'ERROR ' + e.data;
@@ -628,7 +660,7 @@
         if (currentUser.uniqueid && currentUser.user.name) {
             $scope.data.user = currentUser.user;
             loadHistory(currentUser.user.name);
-            $location.path('/');
+            // Stay on login page to show the logged-in account details.
         }
     });
 

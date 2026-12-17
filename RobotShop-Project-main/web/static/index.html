@@ -30,7 +30,15 @@
     <div class="row">
         <!-- left nav -->
         <div class="nav column">
-            <h3><a href="login">Login / Register</a></h3>
+            <h3 ng-if="!currentUser.user.name">
+                <a href="login">Login / Register</a>
+            </h3>
+            <h3 ng-if="currentUser.user.name">
+                <span>Welcome, {{ currentUser.user.name }}</span>
+            </h3>
+            <h3 ng-if="currentUser.user.name">
+                <a href="" ng-click="logout()">Logout</a>
+            </h3>
             <h3><a href="cart">Cart</a></h3>
             <div ng-if="data.cart.total == 0" class="carttotal">
                 Empty

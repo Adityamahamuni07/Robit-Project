@@ -5,41 +5,67 @@
     </div>
 
     <div ng-if="data.user.name === undefined">
-        <table class="credentials">
-            <tr>
-                <td>Name</td>
-                <td><input type="text" size="20" ng-model="data.login.name"/></td>
-            </tr>
-            <tr>
-                <td>Password</td>
-                <td><input type="password" size="20" ng-model="data.login.password"/></td>
-            </tr>
-            <tr>
-                <td colspan="2" class="centre"><button ng-click="login();">Login</button></td>
-            </tr>
-        </table>
 
-        <table class="credentials">
-            <tr>
-                <td>Name</td>
-                <td><input type="text" size="20" ng-model="data.register.name"/></td>
-            </tr>
-            <tr>
-                <td>Email</td>
-                <td><input type="email" size="20" ng-model="data.register.email"/></td>
-            </tr>
-            <tr>
-                <td>Password</td>
-                <td><input type="password" size="20" ng-model="data.register.password"/></td>
-            </tr>
-            <tr>
-                <td>Confirm Password</td>
-                <td><input type="password" size="20" ng-model="data.register.password2"/></td>
-            </tr>
-            <tr>
-                <td colspan="2" class="centre"><button ng-click="register();">Register</button></td>
-            </tr>
-        </table>
+        <div ng-if="!data.showRegister">
+            <h2>Login</h2>
+
+            <table class="credentials">
+                <tr>
+                    <td>Name</td>
+                    <td><input type="text" size="20" ng-model="data.login.name"/></td>
+                </tr>
+                <tr>
+                    <td>Password</td>
+                    <td><input type="password" size="20" ng-model="data.login.password"/></td>
+                </tr>
+                <tr>
+                    <td colspan="2" class="centre">
+                        <button ng-click="login();">Login</button>
+                    </td>
+                </tr>
+            </table>
+
+            <p>Don't have an account?
+                <button ng-click="data.showRegister = true; data.message = '';">
+                    Create Account
+                </button>
+            </p>
+        </div>
+
+        <div ng-if="data.showRegister">
+            <h2>Register</h2>
+
+            <table class="credentials">
+                <tr>
+                    <td>Name</td>
+                    <td><input type="text" size="20" ng-model="data.register.name"/></td>
+                </tr>
+                <tr>
+                    <td>Email</td>
+                    <td><input type="email" size="20" ng-model="data.register.email"/></td>
+                </tr>
+                <tr>
+                    <td>Password</td>
+                    <td><input type="password" size="20" ng-model="data.register.password"/></td>
+                </tr>
+                <tr>
+                    <td>Confirm Password</td>
+                    <td><input type="password" size="20" ng-model="data.register.password2"/></td>
+                </tr>
+                <tr>
+                    <td colspan="2" class="centre">
+                        <button ng-click="register();">Register</button>
+                    </td>
+                </tr>
+            </table>
+
+            <p>Already have an account?
+                <button ng-click="data.showRegister = false; data.message = '';">
+                    Back to Login
+                </button>
+            </p>
+        </div>
+
     </div>
 
     <div ng-if="data.user.name !== undefined">
