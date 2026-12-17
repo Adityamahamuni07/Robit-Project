@@ -112,7 +112,7 @@
         });
     });
 
-    robotshop.controller('shopform', function($scope, $http, $location, currentUser) {
+    robotshop.controller('shopform', function($scope, $http, $location, $timeout, currentUser) {
         $scope.data = {};
 
         $scope.data.uniqueid = 'foo';
@@ -176,6 +176,16 @@
         // init
         console.log('shopform starting...');
         getCategories();
+
+        // Show welcome page for 2 seconds, then open Login/Register.
+        var welcomeTimer = $timeout(function() {
+            $location.path('/login');
+        }, 2000);
+
+        // Cancel redirect if user leaves the home page early.
+        $scope.$on('$destroy', function() {
+            $timeout.cancel(welcomeTimer);
+        });
 
         // Wait until session restoration completes
         currentUser.ready.then(function() {
