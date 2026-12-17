@@ -530,7 +530,7 @@
         console.log('paymentform init');
     });
 
-    robotshop.controller('loginform', function($scope, $http, currentUser) {
+    robotshop.controller('loginform', function($scope, $http, $location, currentUser) {
         $scope.data = {};
         $scope.data.name = '';
         $scope.data.email = '';
@@ -623,9 +623,10 @@
         }
 
         console.log('loginform init');
-        if(!angular.equals(currentUser.user, {})) {
+        if (currentUser.uniqueid && currentUser.user.name) {
             $scope.data.user = currentUser.user;
             loadHistory(currentUser.user.name);
+            $location.path('/');
         }
     });
 
